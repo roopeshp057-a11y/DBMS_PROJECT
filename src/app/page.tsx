@@ -26,6 +26,7 @@ import {
   ArrowRight,
   Shield,
   BookOpen,
+  X,
 } from 'lucide-react';
 
 interface CurrentUser {
@@ -65,6 +66,28 @@ export default function Home() {
   const [simDay, setSimDay] = useState('Friday');
   const [simData, setSimData] = useState<any>(null);
 
+  // Staff Day Wastage Viewer State
+  const [selectedWastageDay, setSelectedWastageDay] = useState('Friday');
+  const [staffRecData, setStaffRecData] = useState<any>(null);
+
+  // Add New Dish Form State
+  const [newDishName, setNewDishName] = useState('');
+  const [newDishCategory, setNewDishCategory] = useState('Lunch');
+  const [newDishCost, setNewDishCost] = useState('');
+  const [newDishPrice, setNewDishPrice] = useState('');
+  const [newDishSubmitting, setNewDishSubmitting] = useState(false);
+  const [newDishNotice, setNewDishNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showAddDishForm, setShowAddDishForm] = useState(false);
+
+  // Add Surplus Deal form state
+  const [showAddDealForm, setShowAddDealForm] = useState(false);
+  const [newDealFoodId, setNewDealFoodId] = useState('1');
+  const [newDealQty, setNewDealQty] = useState('10');
+  const [newDealDiscount, setNewDealDiscount] = useState('30');
+  const [newDealExpiresAt, setNewDealExpiresAt] = useState('04:00 PM');
+  const [newDealNotice, setNewDealNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [newDealSubmitting, setNewDealSubmitting] = useState(false);
+
   // Student Feedback State
   const [studentFoodId, setStudentFoodId] = useState('1');
   const [studentRating, setStudentRating] = useState(3);
@@ -99,7 +122,7 @@ export default function Home() {
     fetchData();
   }, []);
 
-  // Fetch Recommendation when parameters change
+  // Fetch Recommendation when parameters change (Admin simulator)
   useEffect(() => {
     const fetchRec = async () => {
       try {
@@ -112,6 +135,20 @@ export default function Home() {
     };
     fetchRec();
   }, [simFoodId, simDay]);
+
+  // Fetch Recommendation for Staff Portal (by selected food + day)
+  useEffect(() => {
+    const fetchStaffRec = async () => {
+      try {
+        const res = await fetch(`/api/recommendation?food_id=${staffFoodId}&day_of_week=${selectedWastageDay}`);
+        const data = await res.json();
+        setStaffRecData(data);
+      } catch (e) {
+        console.error(e);
+      }
+    };
+    fetchStaffRec();
+  }, [staffFoodId, selectedWastageDay]);
 
   // Handle Login Submission
   const handleLogin = async (role: 'ADMIN' | 'STAFF' | 'STUDENT', password?: string) => {
@@ -174,6 +211,40 @@ export default function Home() {
       setStaffNotice({ type: 'error', message: err.message });
     } finally {
       setStaffSubmitting(false);
+    }
+  };
+
+  // Handle New Dish Submission
+  const handleAddDish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewDishSubmitting(true);
+    setNewDishNotice(null);
+    try {
+      const res = await fetch('/api/foods', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          food_name: newDishName,
+          category: newDishCategory,
+          unit_cost: newDishCost,
+          selling_price: newDishPrice,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNewDishNotice({ type: 'error', message: data.error });
+      } else {
+        setNewDishNotice({ type: 'success', message: data.message });
+        setNewDishName('');
+        setNewDishCost('');
+        setNewDishPrice('');
+        fetchData(); // refresh food list
+        setTimeout(() => setShowAddDishForm(false), 2000);
+      }
+    } catch (err: any) {
+      setNewDishNotice({ type: 'error', message: err.message });
+    } finally {
+      setNewDishSubmitting(false);
     }
   };
 
@@ -730,6 +801,55 @@ export default function Home() {
                         </div>
                       </div>
 
+                      {/* Chef's Action Recommendations - Based on Student Feedback */}
+                      {feedbackAgg && feedbackAgg.length > 0 && (
+                        <div className="mb-6 p-4 bg-amber-950/20 border border-amber-500/20 rounded-xl">
+                          <div className="flex items-center gap-2 mb-3">
+                            <ChefHat className="w-4 h-4 text-amber-400" />
+                            <span className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                              Chef&apos;s Action Recommendations (Based on Student Feedback)
+                            </span>
+                          </div>
+                          <div className="space-y-2">
+                            {feedbackAgg.map((agg: any) => {
+                              const recipeMap: Record<string, string> = {
+                                'TOO SPICY': '🌶️ Reduce chili/spice by 20–30%. Use milder green chillies.',
+                                'OILY': '🛢️ Reduce oil usage by 15–20%. Switch to light cooking spray.',
+                                'COLD': '❄️ Serve within 15 mins of prep. Use insulated containers.',
+                                'PORTION TOO LARGE': '📏 Offer half-portion option at 60% price.',
+                                'SALTY': '🧂 Reduce salt by 25%. Use low-sodium alternatives.',
+                                'BLAND': '🥣 Add more seasoning/masala. Increase spice base.',
+                                'SAMBAR WATERY': '🍲 Reduce water ratio in sambar. Cook longer for thickness.',
+                                'TOO SWEET': '🍬 Reduce sugar in gravy. Balance with more savory base.',
+                                'STALE': '🗓️ Prep smaller fresh batches every 2 hours.',
+                                'UNDERCOOKED': '🔥 Increase cooking time by 5–8 mins. Check oil temperature.',
+                              };
+                              const action = recipeMap[agg.reason] || `🔧 Review recipe for "${agg.reason.toLowerCase()}" complaints`;
+                              const priority = agg.count >= 3 ? 'HIGH' : agg.count >= 2 ? 'MEDIUM' : 'LOW';
+                              const priorityColor =
+                                priority === 'HIGH'
+                                  ? 'text-red-400 bg-red-950/40 border-red-800'
+                                  : priority === 'MEDIUM'
+                                  ? 'text-amber-400 bg-amber-950/40 border-amber-800'
+                                  : 'text-slate-400 bg-slate-900 border-slate-700';
+                              return (
+                                <div key={agg.reason} className="flex items-start gap-3 p-3 bg-slate-900/80 border border-slate-800 rounded-xl">
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${priorityColor} shrink-0 mt-0.5`}>
+                                    {priority}
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-xs font-semibold text-white">{action}</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">
+                                      {agg.count} student{agg.count > 1 ? 's' : ''} complained • Affects: {agg.dishes?.slice(0, 2).join(', ')}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Live Feed of Reviews */}
                       <div className="space-y-3">
                         <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
@@ -1007,34 +1127,361 @@ export default function Home() {
                           )}
                         </button>
                       </form>
+
+                      {/* ── Add New Dish Section ── */}
+                      <div className="mt-5 pt-4 border-t border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => { setShowAddDishForm(f => !f); setNewDishNotice(null); }}
+                          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-slate-600 hover:border-emerald-500 text-slate-400 hover:text-emerald-400 text-xs font-semibold transition-all"
+                        >
+                          <Plus className="w-4 h-4" />
+                          {showAddDishForm ? 'Cancel — Close Form' : 'Add New Dish to Menu'}
+                        </button>
+
+                        {showAddDishForm && (
+                          <form onSubmit={handleAddDish} className="mt-4 space-y-3 p-4 bg-slate-950/60 rounded-xl border border-slate-800">
+                            <h3 className="text-xs font-bold text-white flex items-center gap-2">
+                              <Utensils className="w-3.5 h-3.5 text-emerald-400" />
+                              New Menu Item
+                            </h3>
+
+                            {newDishNotice && (
+                              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
+                                newDishNotice.type === 'error'
+                                  ? 'bg-red-950/60 border border-red-800 text-red-200'
+                                  : 'bg-emerald-950/60 border border-emerald-800 text-emerald-200'
+                              }`}>
+                                {newDishNotice.type === 'error'
+                                  ? <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                  : <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                                {newDishNotice.message}
+                              </div>
+                            )}
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Dish Name</label>
+                              <input
+                                type="text"
+                                required
+                                value={newDishName}
+                                onChange={e => setNewDishName(e.target.value)}
+                                placeholder="e.g. Paneer Pulao"
+                                className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-3 py-2 outline-none focus:border-emerald-500"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-400 mb-1">Category</label>
+                              <select
+                                value={newDishCategory}
+                                onChange={e => setNewDishCategory(e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-2 outline-none focus:border-emerald-500"
+                              >
+                                <option value="Breakfast">Breakfast</option>
+                                <option value="Lunch">Lunch</option>
+                                <option value="Snacks">Snacks</option>
+                                <option value="Dinner">Dinner</option>
+                                <option value="Beverages">Beverages</option>
+                              </select>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-400 mb-1">Cost to Make (₹)</label>
+                                <input
+                                  type="number"
+                                  required
+                                  min="1"
+                                  step="0.5"
+                                  value={newDishCost}
+                                  onChange={e => setNewDishCost(e.target.value)}
+                                  placeholder="e.g. 40"
+                                  className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-3 py-2 outline-none focus:border-emerald-500"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-400 mb-1">Selling Price (₹)</label>
+                                <input
+                                  type="number"
+                                  required
+                                  min="1"
+                                  step="0.5"
+                                  value={newDishPrice}
+                                  onChange={e => setNewDishPrice(e.target.value)}
+                                  placeholder="e.g. 80"
+                                  className="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-3 py-2 outline-none focus:border-emerald-500"
+                                />
+                              </div>
+                            </div>
+
+                            {newDishCost && newDishPrice && parseFloat(newDishPrice) >= parseFloat(newDishCost) && (
+                              <div className="text-[11px] text-emerald-400 bg-emerald-950/40 px-3 py-1.5 rounded-lg border border-emerald-900">
+                                Profit margin: ₹{(parseFloat(newDishPrice) - parseFloat(newDishCost)).toFixed(2)} per plate
+                                ({(((parseFloat(newDishPrice) - parseFloat(newDishCost)) / parseFloat(newDishPrice)) * 100).toFixed(0)}%)
+                              </div>
+                            )}
+
+                            <button
+                              type="submit"
+                              disabled={newDishSubmitting}
+                              className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-all"
+                            >
+                              {newDishSubmitting ? (
+                                <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Adding...</>
+                              ) : (
+                                <><Plus className="w-3.5 h-3.5" /> Add to Menu</>
+                              )}
+                            </button>
+                          </form>
+                        )}
+                      </div>
                     </div>
 
                     {/* Flash Surplus Deals Panel */}
-                    <div className="glass-panel p-6 rounded-2xl flex flex-col justify-between">
+                    <div className="glass-panel p-6 rounded-2xl flex flex-col gap-5">
+
+                      {/* ── Section A: Day Wastage Viewer ── */}
                       <div>
-                        <div className="flex items-center gap-2 mb-2">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Calendar className="w-5 h-5 text-blue-400" />
+                          <h2 className="text-base font-bold text-white">Wastage by Day</h2>
+                        </div>
+                        <p className="text-xs text-slate-400 mb-3">Select a day to see its waste stats</p>
+
+                        {/* Day + Food Selector row */}
+                        <div className="flex gap-2 mb-3">
+                          <select
+                            value={selectedWastageDay}
+                            onChange={e => setSelectedWastageDay(e.target.value)}
+                            className="flex-1 bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:border-blue-500"
+                          >
+                            {['Monday','Tuesday','Wednesday','Thursday','Friday'].map(d => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={staffFoodId}
+                            onChange={e => setStaffFoodId(e.target.value)}
+                            className="flex-1 bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:border-blue-500"
+                          >
+                            {analytics?.highWasteItems?.map((f: any) => (
+                              <option key={f.food_id} value={f.food_id}>{f.food_name}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Wastage stats for selected day */}
+                        {(() => {
+                          const dayData = analytics?.dayOfWeekTrends?.find((d: any) => d.day === selectedWastageDay);
+                          if (!dayData) return <p className="text-xs text-slate-500">No data for this day.</p>;
+                          const isHigh = dayData.waste_rate >= 25;
+                          const isMed  = dayData.waste_rate >= 15;
+                          return (
+                            <div className="grid grid-cols-2 gap-2 mb-3">
+                              <div className="p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                                <div className="text-[10px] text-slate-400">Prepared</div>
+                                <div className="text-sm font-bold text-white">{dayData.prepared} plates</div>
+                              </div>
+                              <div className="p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                                <div className="text-[10px] text-slate-400">Sold</div>
+                                <div className="text-sm font-bold text-emerald-400">{dayData.sold} plates</div>
+                              </div>
+                              <div className="p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                                <div className="text-[10px] text-slate-400">Wasted</div>
+                                <div className="text-sm font-bold text-red-400">{dayData.wasted} plates</div>
+                              </div>
+                              <div className={`p-2.5 rounded-xl border ${isHigh ? 'bg-red-950/40 border-red-800' : isMed ? 'bg-amber-950/40 border-amber-800' : 'bg-emerald-950/40 border-emerald-800'}`}>
+                                <div className="text-[10px] text-slate-400">Waste Rate</div>
+                                <div className={`text-sm font-bold ${isHigh ? 'text-red-400' : isMed ? 'text-amber-400' : 'text-emerald-400'}`}>
+                                  {dayData.waste_rate}%
+                                </div>
+                              </div>
+                              <div className="col-span-2 p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                                <div className="text-[10px] text-slate-400">Financial Loss</div>
+                                <div className="text-sm font-bold text-yellow-400">₹{dayData.loss_inr?.toLocaleString()}</div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* ── Prep Recommendation for selected food + day ── */}
+                        {staffRecData && (
+                          <div className="p-3 bg-emerald-950/30 border border-emerald-500/30 rounded-xl">
+                            <div className="flex items-center gap-1.5 mb-2">
+                              <ChefHat className="w-3.5 h-3.5 text-emerald-400" />
+                              <span className="text-[11px] font-bold text-emerald-300 uppercase tracking-wide">
+                                Prep Recommendation — {selectedWastageDay}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                              <div className="p-2 bg-slate-900/60 rounded-lg">
+                                <div className="text-[10px] text-slate-400">Avg Sold</div>
+                                <div className="text-sm font-bold text-white">{staffRecData.historical_avg_sold}</div>
+                                <div className="text-[9px] text-slate-500">plates/day</div>
+                              </div>
+                              <div className="p-2 bg-emerald-500/20 rounded-lg border border-emerald-500/30">
+                                <div className="text-[10px] text-emerald-400 font-semibold">Prepare</div>
+                                <div className="text-sm font-bold text-emerald-300">{staffRecData.recommended_qty}</div>
+                                <div className="text-[9px] text-slate-500">plates</div>
+                              </div>
+                              <div className="p-2 bg-slate-900/60 rounded-lg">
+                                <div className="text-[10px] text-slate-400">Save</div>
+                                <div className="text-sm font-bold text-amber-400">₹{staffRecData.potential_savings_inr}</div>
+                                <div className="text-[9px] text-slate-500">if followed</div>
+                              </div>
+                            </div>
+                            <div className="text-[10px] text-slate-500 text-center mt-2">
+                              = Avg {selectedWastageDay} sales × 1.05 safety buffer
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="border-t border-slate-800" />
+
+                      {/* ── Section B: Surplus Deals + Manual % Off ── */}
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
                           <Tag className="w-5 h-5 text-amber-400" />
                           <h2 className="text-base font-bold text-white">Remaining Surplus Meals</h2>
                         </div>
-                        <p className="text-xs text-slate-400 mb-4">
-                          List remaining portions at a discount to prevent unconsumed food waste
+                        <p className="text-xs text-slate-400 mb-3">
+                          Adjust plate count &amp; discount — students see this live
                         </p>
 
                         <div className="space-y-3">
                           {deals.map(deal => (
-                            <div key={deal.deal_id} className="p-3 bg-slate-900 border border-amber-500/30 rounded-xl">
+                            <div key={deal.deal_id} className="p-3 bg-slate-900 border border-amber-500/30 rounded-xl space-y-2">
                               <div className="flex justify-between items-start">
-                                <div>
-                                  <span className="text-xs font-bold text-white">{deal.food_name}</span>
-                                  <div className="text-[11px] text-slate-400 mt-0.5">
-                                    Remaining: <span className="text-amber-400 font-semibold">{deal.surplus_qty} plates</span>
-                                  </div>
+                                <span className="text-xs font-bold text-white">{deal.food_name}</span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="bg-amber-500 text-slate-950 font-bold text-[10px] px-2 py-0.5 rounded">
+                                    {deal.discount_percent}% OFF
+                                  </span>
+                                  {/* Remove Deal Button */}
+                                  <button
+                                    type="button"
+                                    title="Remove this deal"
+                                    onClick={async () => {
+                                      if (!confirm(`Remove "${deal.food_name}" from the kiosk?`)) return;
+                                      const res = await fetch('/api/deals', {
+                                        method: 'DELETE',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ deal_id: deal.deal_id }),
+                                      });
+                                      if (res.ok) {
+                                        setDeals(prev => prev.filter(d => d.deal_id !== deal.deal_id));
+                                      }
+                                    }}
+                                    className="w-6 h-6 rounded bg-red-950/60 hover:bg-red-700/70 text-red-400 flex items-center justify-center transition-colors border border-red-800/40"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
                                 </div>
-                                <span className="bg-amber-500 text-slate-950 font-bold text-[10px] px-2 py-0.5 rounded">
-                                  {deal.discount_percent}% OFF
-                                </span>
                               </div>
-                              <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-800 text-xs">
+
+                              {/* Quantity adjuster */}
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-slate-400 w-16">Qty:</span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (deal.surplus_qty <= 0) return;
+                                    const res = await fetch('/api/deals', {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ deal_id: deal.deal_id, delta: -1 }),
+                                    });
+                                    if (res.ok) {
+                                      const data = await res.json();
+                                      setDeals(prev => prev.map(d =>
+                                        d.deal_id === deal.deal_id
+                                          ? { ...d, surplus_qty: data.deal.surplus_qty }
+                                          : d
+                                      ));
+                                    }
+                                  }}
+                                  disabled={deal.surplus_qty <= 0}
+                                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-red-900/60 disabled:opacity-30 text-slate-200 flex items-center justify-center transition-colors"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="w-8 text-center font-bold text-white text-sm font-mono">{deal.surplus_qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await fetch('/api/deals', {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ deal_id: deal.deal_id, delta: +1 }),
+                                    });
+                                    if (res.ok) {
+                                      const data = await res.json();
+                                      setDeals(prev => prev.map(d =>
+                                        d.deal_id === deal.deal_id
+                                          ? { ...d, surplus_qty: data.deal.surplus_qty }
+                                          : d
+                                      ));
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-emerald-900/60 text-slate-200 flex items-center justify-center transition-colors"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+
+                              {/* Discount % adjuster */}
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-slate-400 w-16">% Off:</span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const newPct = Math.max(0, deal.discount_percent - 5);
+                                    const res = await fetch('/api/deals', {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ deal_id: deal.deal_id, discount_percent: newPct }),
+                                    });
+                                    if (res.ok) {
+                                      const data = await res.json();
+                                      setDeals(prev => prev.map(d =>
+                                        d.deal_id === deal.deal_id
+                                          ? { ...d, discount_percent: data.deal.discount_percent, flash_price: data.deal.flash_price }
+                                          : d
+                                      ));
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-red-900/60 text-slate-200 flex items-center justify-center transition-colors"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="w-8 text-center font-bold text-amber-400 text-sm font-mono">{deal.discount_percent}%</span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const newPct = Math.min(90, deal.discount_percent + 5);
+                                    const res = await fetch('/api/deals', {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ deal_id: deal.deal_id, discount_percent: newPct }),
+                                    });
+                                    if (res.ok) {
+                                      const data = await res.json();
+                                      setDeals(prev => prev.map(d =>
+                                        d.deal_id === deal.deal_id
+                                          ? { ...d, discount_percent: data.deal.discount_percent, flash_price: data.deal.flash_price }
+                                          : d
+                                      ));
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-emerald-900/60 text-slate-200 flex items-center justify-center transition-colors"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+
+                              <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
                                 <span className="text-slate-400 line-through">₹{deal.original_price}</span>
                                 <span className="text-emerald-400 font-bold font-mono text-sm">₹{deal.flash_price}</span>
                                 <span className="text-[10px] text-slate-500">Until: {deal.expires_at}</span>
@@ -1042,9 +1489,118 @@ export default function Home() {
                             </div>
                           ))}
                         </div>
+
+                        {/* ── Add New Surplus Deal Form ── */}
+                        <div className="mt-3">
+                          <button
+                            type="button"
+                            onClick={() => { setShowAddDealForm(f => !f); setNewDealNotice(null); }}
+                            className="w-full py-2 border border-dashed border-emerald-700/50 rounded-xl text-xs text-emerald-400 hover:bg-emerald-950/30 transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {showAddDealForm ? 'Cancel' : '+ Add Surplus Item to Kiosk'}
+                          </button>
+
+                          {showAddDealForm && (
+                            <div className="mt-3 p-4 bg-slate-900/80 border border-emerald-700/30 rounded-xl space-y-3">
+                              <div className="text-xs font-bold text-emerald-300 mb-1">New Surplus Flash Deal</div>
+
+                              {newDealNotice && (
+                                <div className={`text-[11px] px-3 py-2 rounded-lg border ${newDealNotice.type === 'error' ? 'bg-red-950/40 border-red-800 text-red-300' : 'bg-emerald-950/40 border-emerald-800 text-emerald-300'}`}>
+                                  {newDealNotice.message}
+                                </div>
+                              )}
+
+                              {/* Food Item picker */}
+                              <div>
+                                <label className="text-[10px] text-slate-400 block mb-1">Food Item</label>
+                                <select
+                                  value={newDealFoodId}
+                                  onChange={e => setNewDealFoodId(e.target.value)}
+                                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+                                >
+                                  <option value="1">Vegetable Dum Biryani</option>
+                                  <option value="2">South Indian Full Meals</option>
+                                  <option value="3">Paneer Butter Masala Combo</option>
+                                  <option value="4">Masala Dosa with Sambar</option>
+                                  <option value="5">Curd Rice with Pickle</option>
+                                  <option value="6">Veg Fried Rice &amp; Manchurian</option>
+                                </select>
+                              </div>
+
+                              {/* Qty + Discount + Expiry */}
+                              <div className="grid grid-cols-3 gap-2">
+                                <div>
+                                  <label className="text-[10px] text-slate-400 block mb-1">Qty (plates)</label>
+                                  <input
+                                    type="number" min="1" max="200"
+                                    value={newDealQty}
+                                    onChange={e => setNewDealQty(e.target.value)}
+                                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] text-slate-400 block mb-1">Discount %</label>
+                                  <input
+                                    type="number" min="5" max="90" step="5"
+                                    value={newDealDiscount}
+                                    onChange={e => setNewDealDiscount(e.target.value)}
+                                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-amber-300"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] text-slate-400 block mb-1">Expires At</label>
+                                  <input
+                                    type="text" placeholder="04:00 PM"
+                                    value={newDealExpiresAt}
+                                    onChange={e => setNewDealExpiresAt(e.target.value)}
+                                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+                                  />
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={newDealSubmitting}
+                                onClick={async () => {
+                                  setNewDealSubmitting(true);
+                                  setNewDealNotice(null);
+                                  try {
+                                    const res = await fetch('/api/deals', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        food_id: newDealFoodId,
+                                        surplus_qty: newDealQty,
+                                        discount_percent: newDealDiscount,
+                                      }),
+                                    });
+                                    const data = await res.json();
+                                    if (!res.ok) {
+                                      setNewDealNotice({ type: 'error', message: data.error });
+                                    } else {
+                                      setDeals(prev => [...prev, data.deal]);
+                                      setNewDealNotice({ type: 'success', message: '✅ Deal published to student kiosk!' });
+                                      setNewDealQty('10');
+                                      setNewDealDiscount('30');
+                                      setTimeout(() => setShowAddDealForm(false), 1500);
+                                    }
+                                  } catch (err: any) {
+                                    setNewDealNotice({ type: 'error', message: err.message });
+                                  } finally {
+                                    setNewDealSubmitting(false);
+                                  }
+                                }}
+                                className="w-full py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors"
+                              >
+                                {newDealSubmitting ? 'Publishing...' : 'Publish to Kiosk'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="mt-6 pt-4 border-t border-slate-800 text-[11px] text-slate-400">
+                      <div className="pt-2 border-t border-slate-800 text-[11px] text-slate-400">
                         Remaining food after 3:45 PM is forwarded to hostel mess.
                       </div>
                     </div>
@@ -1201,7 +1757,7 @@ export default function Home() {
                                   </p>
                                 </div>
                                 <span className="bg-emerald-500 text-slate-950 font-extrabold text-xs px-2.5 py-1 rounded-lg">
-                                  50% OFF
+                                  {deal.discount_percent}% OFF
                                 </span>
                               </div>
 
@@ -1211,13 +1767,23 @@ export default function Home() {
                                   <span className="text-xl font-bold font-mono text-emerald-300">₹{deal.flash_price}</span>
                                 </div>
                                 <button
-                                  onClick={() => {
-                                    setClaimSuccess(`Meal claimed! Show token #${deal.deal_id}87 at Canteen Counter 2.`);
-                                    setTimeout(() => setClaimSuccess(null), 5000);
+                                  disabled={deal.surplus_qty <= 0}
+                                  onClick={async () => {
+                                    if (deal.surplus_qty <= 0) return;
+                                    const res = await fetch('/api/deals', {
+                                      method: 'PATCH',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ deal_id: deal.deal_id, delta: -1 }),
+                                    });
+                                    if (res.ok) {
+                                      setClaimSuccess(`Meal claimed! Show token #${deal.deal_id}87 at Canteen Counter 2.`);
+                                      setTimeout(() => setClaimSuccess(null), 5000);
+                                      fetchData();
+                                    }
                                   }}
-                                  className="bg-slate-800 hover:bg-emerald-500 hover:text-white text-slate-200 text-xs font-semibold px-4 py-2 rounded-xl transition-all"
+                                  className="bg-slate-800 hover:bg-emerald-500 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs font-semibold px-4 py-2 rounded-xl transition-all"
                                 >
-                                  Claim Meal Token
+                                  {deal.surplus_qty <= 0 ? 'Sold Out' : 'Claim Meal Token'}
                                 </button>
                               </div>
                             </div>

@@ -1,9 +1,3 @@
--- ============================================================================
--- DATABASE SCHEMA: College Canteen Food Waste Intelligence Platform (EcoBite)
--- Course: DBMS Experiential Learning - Level 3 Project (CSE Department)
--- Target RDBMS: MySQL 8.0+ / MariaDB / PostgreSQL compatible
--- ============================================================================
-
 -- Step 1: Database Initialization
 DROP DATABASE IF EXISTS ecobite_db;
 CREATE DATABASE ecobite_db
